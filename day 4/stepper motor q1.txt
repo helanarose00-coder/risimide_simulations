@@ -1,0 +1,104 @@
+#include "halo.h"
+
+#define printf sim_printf
+extern int sim_printf(const char* fmt, ...);
+
+#define DIR_REG     0x40000000
+#define INPUT_REG   0x40000004
+#define OUTPUT_REG  0x40000008
+
+#define STEP_SIZE 1
+#define TOTAL_TRAVEL 18.5
+#define MAX_STEPS 100
+
+void fw_main(void)
+{
+    int steps = 0;
+    int steps_to_raise;
+    
+    double initial_height;
+    double remaining_travel;
+    double height_after_five;
+    double height_from_end;
+
+    unsigned int gpio;
+
+    /* Configure GPIO */
+    WRITE_REGISTER(DIR_REG, 0x07);
+
+    /* Enable motor, direction HOME */
+    WRITE_REGISTER(OUTPUT_REG, 0x01);
+    delay_us(20);
+
+    /* Measure initial height by moving to HOME */
+    gpio = READ_REGISTER(INPUT_REG);
+
+    while (!(gpio & 0x08) && steps < MAX_STEPS)
+    {
+        /* STEP HIGH */
+        WRITE_REGISTER(OUTPUT_REG, 0x05);
+        delay_us(20);
+
+        /* STEP LOW */
+        WRITE_REGISTER(OUTPUT_REG, 0x01);
+        delay_us(200);
+
+        steps++;
+        gpio = READ_REGISTER(INPUT_REG);
+    }
+
+    /* Check HOME sensor */
+    if (!(gpio & 0x08))
+    {
+        printf("<t:e> <m:fw> ERROR: HOME limit not reached!\n");
+        WRITE_REGISTER(OUTPUT_REG, 0x00);
+        return;
+    }
+
+    /* Calculate initial position */
+    initial_height = steps * STEP_SIZE;
+
+    /* Q1 - 1 */
+    printf("<t:i> <m:fw> Initial height above ground: %.2f mm\n",
+           initial_height);
+
+    /* Q1 - 2 */
+    remaining_travel = TOTAL_TRAVEL - initial_height;
+
+    printf("<t:i> <m:fw> Remaining upward travel from initial position: %.2f mm\n",
+           remaining_travel);
+
+    /* Q1 - 3 */
+    height_after_five = initial_height - (5 * STEP_SIZE);
+
+    if (height_after_five >= 0)
+    {
+        printf("<t:i> <m:fw> Height after five steps down from initial position: %.2f mm\n",
+               height_after_five);
+    }
+    else
+    {
+        printf("<t:i> <m:fw> Five downward steps are not possible from initial position\n");
+    }
+
+    /* Q1 - 4 */
+    steps_to_raise = 10 / STEP_SIZE;
+
+    printf("<t:i> <m:fw> Steps to raise the pen 10 mm from home: %d\n",
+           steps_to_raise);
+
+    /* Q1 - 5 */
+    height_from_end = TOTAL_TRAVEL - (5 * STEP_SIZE);
+
+    printf("<t:i> <m:fw> Height after five steps down from end: %.2f mm\n",
+           height_from_end);
+
+    /* Disable motor */
+    WRITE_REGISTER(OUTPUT_REG, 0x00);
+
+    /* Keep simulation running */
+    while (1)
+    {
+        delay_us(10);
+    }
+}
