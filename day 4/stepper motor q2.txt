@@ -1,0 +1,112 @@
+#include "halo.h"
+
+#define printf sim_printf
+extern int sim_printf(const char* fmt, ...);
+
+#define DIR_REG     0x40000000
+#define INPUT_REG   0x40000004
+#define OUTPUT_REG  0x40000008
+
+#define MAX_STEPS 100
+
+void fw_main(void)
+{
+    int home_steps = 0;
+    int end_steps = 0;
+    unsigned int gpio;
+
+    /* Configure GPIO 0-2 as outputs */
+    WRITE_REGISTER(DIR_REG, 0x07);
+
+    /* Enable motor */
+    WRITE_REGISTER(OUTPUT_REG, 0x01);
+    delay_us(20);
+
+    printf("<t:i> <m:fw> Starting Q2: Home-to-End travel\n");
+
+    /* --------------------------------
+       FIRST: MOVE TO HOME POSITION
+       -------------------------------- */
+
+    printf("<t:i> <m:fw> Moving pen towards HOME...\n");
+
+    gpio = READ_REGISTER(INPUT_REG);
+
+    while (!(gpio & 0x08) && home_steps < MAX_STEPS)
+    {
+        /* Direction HOME, STEP LOW */
+        WRITE_REGISTER(OUTPUT_REG, 0x01);
+        delay_us(20);
+
+        /* STEP HIGH */
+        WRITE_REGISTER(OUTPUT_REG, 0x05);
+        delay_us(20);
+
+        /* STEP LOW */
+        WRITE_REGISTER(OUTPUT_REG, 0x01);
+        delay_us(200);
+
+        home_steps++;
+
+        gpio = READ_REGISTER(INPUT_REG);
+    }
+
+    /* Verify HOME position */
+    if (!(gpio & 0x08))
+    {
+        printf("<t:e> <m:fw> ERROR: HOME limit not reached!\n");
+        WRITE_REGISTER(OUTPUT_REG, 0x00);
+        return;
+    }
+
+    printf("<t:i> <m:fw> HOME position reached\n");
+
+    /* --------------------------------
+       SECOND: MOVE FROM HOME TO END
+       -------------------------------- */
+
+    printf("<t:i> <m:fw> Moving pen towards END...\n");
+
+    gpio = READ_REGISTER(INPUT_REG);
+
+    while (!(gpio & 0x10) && end_steps < MAX_STEPS)
+    {
+        /* Direction END, STEP LOW */
+        WRITE_REGISTER(OUTPUT_REG, 0x03);
+        delay_us(20);
+
+        /* STEP HIGH */
+        WRITE_REGISTER(OUTPUT_REG, 0x07);
+        delay_us(20);
+
+        /* STEP LOW */
+        WRITE_REGISTER(OUTPUT_REG, 0x03);
+        delay_us(200);
+
+        end_steps++;
+
+        gpio = READ_REGISTER(INPUT_REG);
+    }
+
+    /* Verify END position */
+    if (!(gpio & 0x10))
+    {
+        printf("<t:e> <m:fw> ERROR: END limit not reached!\n");
+        WRITE_REGISTER(OUTPUT_REG, 0x00);
+        return;
+    }
+
+    /* Print answer */
+    printf("<t:i> <m:fw> Step pulses required from HOME to END: %d\n",
+           end_steps);
+
+    printf("<t:i> <m:fw> Home-to-end travel completed successfully\n");
+
+    /* Disable motor */
+    WRITE_REGISTER(OUTPUT_REG, 0x00);
+
+    while (1)
+    {
+        delay_us(10);
+    }
+}
