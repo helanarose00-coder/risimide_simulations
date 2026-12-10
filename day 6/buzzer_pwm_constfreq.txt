@@ -1,0 +1,92 @@
+#include "halo.h"
+
+#define printf sim_printf
+extern int sim_printf(const char *fmt, ...);
+
+/* 7-Segment Display Registers */
+#define SEG_DIR     0x40000000
+#define SEG_OUT     0x40000008
+
+/* PWM Registers */
+#define PWM_PERIOD  0x40004000
+#define PWM_DUTY    0x40004004
+#define PWM_CTRL    0x40004008
+
+/* Fixed buzzer pitch */
+#define BUZZER_PITCH  20000
+
+/* Initialize PWM */
+static void pwm_init(void)
+{
+    WRITE_REGISTER(PWM_CTRL, 0x00);
+    WRITE_REGISTER(PWM_PERIOD, BUZZER_PITCH);
+    WRITE_REGISTER(PWM_DUTY, 0);
+
+    WRITE_REGISTER(PWM_CTRL, 0x01);
+}
+
+/* Initialize 7-segment display */
+static void display_init(void)
+{
+    WRITE_REGISTER(SEG_DIR, 0xFF);
+    WRITE_REGISTER(SEG_OUT, 0x00);
+}
+
+/* Generate buzzer sound */
+static void buzzer_beep(void)
+{
+    /* Same pitch for every beep */
+    WRITE_REGISTER(PWM_PERIOD, BUZZER_PITCH);
+    WRITE_REGISTER(PWM_DUTY, BUZZER_PITCH / 2);
+
+    /* Buzzer ON for 100 ms */
+    delay_us(250);
+
+    /* Buzzer OFF */
+    WRITE_REGISTER(PWM_DUTY, 0);
+}
+
+/* Main firmware */
+int fw_main(void)
+{
+    int num;
+    int tens;
+    int units;
+
+    /* Initialize hardware */
+    display_init();
+    pwm_init();
+
+    delay_us(250);
+
+    /* Count from 1 to 99 */
+    for (num = 1; num <= 99; num++)
+    {
+        /* Separate tens and units */
+        tens = num / 10;
+        units = num % 10;
+
+        /* Display number */
+        WRITE_REGISTER(SEG_OUT, (units << 4) | tens);
+
+        /* Print number */
+        printf("Number: %d\n", num);
+
+        /* Play same pitch buzzer sound */
+        buzzer_beep();
+
+        /* Gap before next number */
+        delay_us(250);
+    }
+
+    /* Turn buzzer OFF */
+    WRITE_REGISTER(PWM_DUTY, 0);
+
+    /* Keep 99 displayed */
+    while (1)
+    {
+        delay_us(250);
+    }
+
+    return 0;
+}
